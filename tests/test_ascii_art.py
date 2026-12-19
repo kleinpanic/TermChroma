@@ -1,4 +1,5 @@
 import curses
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -131,3 +132,35 @@ def test_tui_scale_does_not_drift_past_terminal_limit(monkeypatch, capsys):
     keys = [curses.KEY_UP] * 5 + [curses.KEY_DOWN, ord("q")]
     _, frames = run_tui(monkeypatch, capsys, keys)
     assert frames[-1].count("\n") < frames[0].count("\n")
+
+
+# --- gradient builder -------------------------------------------------------
+
+def test_blue2red_gradient_default_length_and_bounds():
+    grad = ascii_art.build_blue2red_gradient(24)
+    assert len(grad) == 24
+    assert grad[0] == 21  # starts blue
+    assert grad[-1] == 196  # ends red
+    assert all(0 <= c <= 255 for c in grad)
+
+
+@pytest.mark.parametrize("steps", [0, 1])
+def test_blue2red_gradient_degenerate_steps_do_not_crash(steps):
+    # steps <= 1 used to raise ZeroDivisionError via i / (steps - 1).
+    grad = ascii_art.build_blue2red_gradient(steps)
+    assert all(0 <= c <= 255 for c in grad)
+
+
+# --- broken pipe ------------------------------------------------------------
+
+def test_random_colors_survives_closed_stdout(tmp_path):
+    # Piping a long run into a consumer that quits early (e.g. `head`) used to
+    # dump a BrokenPipeError traceback; it should now exit quietly.
+    err = tmp_path / "err.txt"
+    cmd = (
+        f"{shlex.quote(sys.executable)} {shlex.quote(str(SCRIPT))} "
+        f"--random-colors 2>{shlex.quote(str(err))} | head -c 20 >/dev/null"
+    )
+    subprocess.run(cmd, shell=True, check=False)
+    assert "Traceback" not in err.read_text(encoding="utf-8")
+    assert "BrokenPipeError" not in err.read_text(encoding="utf-8")
