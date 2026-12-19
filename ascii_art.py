@@ -40,6 +40,8 @@ def build_blue2red_gradient(steps=24):
     gradient = []
     blue_code = 21   # bright blue
     red_code = 196   # bright red
+    if steps <= 1:
+        return [blue_code]
     for i in range(steps):
         frac = i / float(steps - 1)
         code = int(blue_code + frac * (red_code - blue_code))
@@ -467,5 +469,13 @@ def main():
         pass
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BrokenPipeError:
+        # Output was closed early (e.g. piped into `head` or a pager that
+        # quit). Redirect stdout to devnull so the interpreter's final flush
+        # doesn't raise a second BrokenPipeError, then exit quietly.
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        sys.exit(0)
 
